@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>YOLOv5 Object Detection</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f0f2f5;
+      margin: 0;
+      padding: 0;
+    }
+    header {
+      background: #2b2d42;
+      color: #edf2f4;
+      padding: 1rem;
+      text-align: center;
+    }
+    .container {
+      max-width: 1200px;
+      margin: auto;
+      padding: 2rem;
+      display: flex;
+      gap: 2rem;
+      flex-wrap: wrap;
+    }
+    .video-section, .control-section, .image-section {
+      flex: 1 1 500px;
+      background: #fff;
+      padding: 1.5rem;
+      border-radius: 10px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+    }
+    .video-section img, .image-section img {
+      width: 100%;
+      border-radius: 8px;
+    }
+    .control-section h2, .image-section h2 {
+      margin-top: 0;
+    }
+    .form-group {
+      margin-bottom: 1rem;
+    }
+    label {
+      font-weight: bold;
+      display: block;
+      margin-bottom: 0.5rem;
+    }
+    select, input[type="file"], input[type="range"], button {
+      width: 100%;
+      padding: 0.5rem;
+      margin-top: 0.2rem;
+    }
+    .slider-value {
+      text-align: right;
+      margin-top: -1.5rem;
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+    }
+    .stats {
+      margin-top: 1.5rem;
+      background: #edf2f4;
+      padding: 1rem;
+      border-radius: 5px;
+    }
+    .detections {
+      margin-top: 1rem;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .detections table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .detections th, .detections td {
+      padding: 0.5rem;
+      border: 1px solid #ddd;
+      text-align: left;
+    }
+    button {
+      cursor: pointer;
+      background: #2b2d42;
+      color: #fff;
+      border: none;
+      margin-top: 0.5rem;
+      transition: background 0.3s;
+    }
+    button:hover {
+      background: #1d1f31;
+    }
+    .image-container {
+      display: flex;
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    .image-box {
+      flex: 1;
+    }
+    .image-box img {
+      max-width: 100%;
+      height: auto;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>YOLOv5 Object Detection</h1>
+  </header>
+  <div class="container">
+    <div class="video-section">
+      <h2>Live Feed</h2>
+      <img id="video-feed" src="{{ url_for('video_feed') }}" alt="Live Video Feed" />
+    </div>
+
+    <div class="control-section">
+      <h2>Controls</h2>
+
+      <div class="form-group">
+        <label for="model-select">Select Model</label>
+        <select id="model-select">
+          <option value="yolov5n">YOLOv5 Nano</option>
+          <option value="yolov5s" selected>YOLOv5 Small</option>
+          <option value="yolov5m">YOLOv5 Medium</option>
+          <option value="yolov5l">YOLOv5 Large</option>
+          <option value="yolov5x">YOLOv5 Extra Large</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="conf-slider">Confidence Threshold</label>
+        <input type="range" id="conf-slider" min="1" max="99" value="50" />
+        <div class="slider-value" id="conf-value">0.50</div>
+      </div>
+
+      <div class="form-group">
+        <label for="device-select">Device</label>
+        <select id="device-select">
+          <option value="auto">Auto</option>
+          <option value="cpu">CPU</option>
+          <option value="cuda">CUDA</option>
+        </select>
+      </div>
+
+      <button id="update-model">Update Model</button>
+
+      <div class="form-group">
+        <label for="source-select">Video Source</label>
+        <select id="source-select">
+          <option value="webcam">Webcam</option>
+          <option value="file">Video File</option>
+        </select>
+        <input type="file" id="video-file" accept="video/*" style="display: none;" />
+      </div>
+
+      <button id="start-stop">Start Detection</button>
+      <button id="record" disabled>Start Recording</button>
+
+      <div class="stats">
+        <strong>FPS:</strong> <span id="fps">0</span><br/>
+        <strong>Object Count:</strong> <span id="object-count">0</span>
+      </div>
+
+      <div class="detections">
+        <h3>Detections</h3>
+        <table id="detections-table">
+          <thead>
+            <tr><th>Class</th><th>Confidence</th><th>Location</th></tr>
+          </thead>
+          <tbody id="detections-body">
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="image-section">
+      <h2>Image Detection</h2>
+      <div class="form-group">
+        <label for="image-file">Upload Image</label>
+        <input type="file" id="image-file" accept="image/*" />
+      </div>
+      <button id="detect-image">Detect Objects</button>
+      
+      <div id="image-results" style="display: none;">
+        <h3>Results</h3>
+        <div class="image-container">
+          <div class="image-box">
+            <h4>Original</h4>
+            <img id="original-image" src="" alt="Original Image" />
+          </div>
+          <div class="image-box">
+            <h4>Processed</h4>
+            <img id="processed-image" src="" alt="Processed Image" />
+          </div>
+        </div>
+        <div class="detections">
+          <table id="image-detections-table">
+            <thead>
+              <tr><th>Class</th><th>Confidence</th><th>Location</th></tr>
+            </thead>
+            <tbody id="image-detections-body">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const modelSelect = document.getElementById("model-select");
+    const confSlider = document.getElementById("conf-slider");
+    const confValue = document.getElementById("conf-value");
+    const deviceSelect = document.getElementById("device-select");
+    const updateBtn = document.getElementById("update-model");
+    const sourceSelect = document.getElementById("source-select");
+    const videoFile = document.getElementById("video-file");
+    const startBtn = document.getElementById("start-stop");
+    const recordBtn = document.getElementById("record");
+    const fpsDisplay = document.getElementById("fps");
+    const countDisplay = document.getElementById("object-count");
+    const detectionsBody = document.getElementById("detections-body");
+    const imageFile = document.getElementById("image-file");
+    const detectImageBtn = document.getElementById("detect-image");
+    const imageResults = document.getElementById("image-results");
+    const originalImage = document.getElementById("original-image");
+    const processedImage = document.getElementById("processed-image");
+    const imageDetectionsBody = document.getElementById("image-detections-body");
+
+    let isRunning = false;
+    let isRecording = false;
+    let statsInterval = null;
+
+    confSlider.addEventListener("input", () => {
+      confValue.textContent = (confSlider.value / 100).toFixed(2);
+    });
+
+    sourceSelect.addEventListener("change", () => {
+      videoFile.style.display = sourceSelect.value === "file" ? "block" : "none";
+    });
+
+    updateBtn.addEventListener("click", () => {
+      fetch("/update_model", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: `model=${modelSelect.value}&conf_threshold=${parseFloat(confValue.textContent)}&device=${deviceSelect.value}`
+      }).then(res => res.json()).then(data => {
+        alert(data.success ? "Model updated!" : "Failed to update.");
+      });
+    });
+
+    startBtn.addEventListener("click", () => {
+      if (!isRunning) {
+        const source = sourceSelect.value;
+        const formData = new FormData();
+        formData.append("source", source);
+        if (source === "file" && videoFile.files.length > 0) {
+          formData.append("file", videoFile.files[0]);
+        }
+
+        fetch("/start", {
+          method: "POST",
+          body: formData
+        }).then(res => res.json()).then(data => {
+          if (data.success) {
+            isRunning = true;
+            startBtn.textContent = "Stop Detection";
+            recordBtn.disabled = false;
+            statsInterval = setInterval(updateStats, 1000);
+          } else {
+            alert("Failed to start detection.");
+          }
+        });
+      } else {
+        fetch("/stop").then(res => res.json()).then(data => {
+          isRunning = false;
+          startBtn.textContent = "Start Detection";
+          recordBtn.disabled = true;
+          clearInterval(statsInterval);
+          fpsDisplay.textContent = "0";
+          countDisplay.textContent = "0";
+          detectionsBody.innerHTML = "";
+        });
+      }
+    });
+
+    recordBtn.addEventListener("click", () => {
+      if (!isRecording) {
+        fetch("/record/start", { method: "POST" }).then(res => res.json()).then(data => {
+          if (data.success) {
+            isRecording = true;
+            recordBtn.textContent = "Stop Recording";
+          }
+        });
+      } else {
+        fetch("/record/stop").then(res => res.json()).then(data => {
+          if (data.success) {
+            isRecording = false;
+            recordBtn.textContent = "Start Recording";
+            alert("Recording saved.");
+          }
+        });
+      }
+    });
+
+    detectImageBtn.addEventListener("click", () => {
+      if (imageFile.files.length === 0) {
+        alert("Please select an image file first.");
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("file", imageFile.files[0]);
+
+      fetch("/detect_image", {
+        method: "POST",
+        body: formData
+      }).then(res => res.json()).then(data => {
+        if (data.success) {
+          originalImage.src = data.original_image;
+          processedImage.src = data.processed_image;
+          
+          imageDetectionsBody.innerHTML = "";
+          data.detections.forEach(det => {
+            const row = document.createElement("tr");
+            row.innerHTML = `<td>${det.name}</td><td>${det.confidence.toFixed(2)}</td><td>(${det.xmin},${det.ymin}) - (${det.xmax},${det.ymax})</td>`;
+            imageDetectionsBody.appendChild(row);
+          });
+          
+          imageResults.style.display = "block";
+        } else {
+          alert(data.error || "Failed to process image.");
+        }
+      });
+    });
+
+    function updateStats() {
+      fetch("/get_stats")
+        .then(res => res.json())
+        .then(data => {
+          fpsDisplay.textContent = data.fps;
+          countDisplay.textContent = data.object_count;
+          detectionsBody.innerHTML = "";
+
+          data.detections.forEach(det => {
+            const row = document.createElement("tr");
+            row.innerHTML = `<td>${det.name}</td><td>${det.confidence.toFixed(2)}</td><td>(${det.xmin},${det.ymin}) - (${det.xmax},${det.ymax})</td>`;
+            detectionsBody.appendChild(row);
+          });
+        });
+    }
+  </script>
+</body>
+</html>
